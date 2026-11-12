@@ -91,6 +91,11 @@ def build_pipeline(p, input_pattern, top_n):
     pages = (
         p
         | "MatchFiles" >> fileio.MatchFiles(input_pattern)
+        # Without this, the runner fuses the file list and the reads into one
+        # step, and all 10,000 files are read one after another by a single
+        # worker. Reshuffle spreads the file names out so many workers (or
+        # threads, locally) read pages at the same time.
+        | "SpreadFiles" >> beam.Reshuffle()
         | "ReadMatches" >> fileio.ReadMatches()
         | "ToNameAndText" >> beam.Map(read_page)
     )
