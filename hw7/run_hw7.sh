@@ -20,23 +20,27 @@ if ! gcloud auth application-default print-access-token >/dev/null 2>&1; then
   echo "Please run: gcloud auth application-default login"; exit 1
 fi
 
+LOG="out/$MODE-log.txt"   # full Beam log, in case something goes wrong
 start=$(date +%s)
 case "$MODE" in
   local)
-    $PY hw7_beam.py --input "$INPUT" --output out/local \
-      2>&1 | grep -v -E "^(INFO|WARNING|I[0-9]{4})" || true
+    rm -f out/local-results.txt
+    $PY hw7_beam.py --input "$INPUT" --output out/local > "$LOG" 2>&1 \
+      || { echo "Local run FAILED - last lines of $LOG:"; tail -20 "$LOG"; exit 1; }
     ;;
   dataflow)
+    gsutil -q rm -f "gs://$BUCKET/hw7/out/dataflow-results.txt" 2>/dev/null || true
     $PY hw7_beam.py --input "$INPUT" --output "gs://$BUCKET/hw7/out/dataflow" \
       --runner DataflowRunner --project "$PROJECT" --region "$REGION" \
       --temp_location "gs://$BUCKET/hw7/tmp" --staging_location "gs://$BUCKET/hw7/staging" \
-      --job_name "hw7-$(date +%Y%m%d-%H%M%S)" \
-      2>&1 | grep -E "Job|state|ERROR|Error|https://" || true
+      --job_name "hw7-$(date +%Y%m%d-%H%M%S)" > "$LOG" 2>&1 \
+      || { echo "Dataflow run FAILED - last lines of $LOG:"; tail -20 "$LOG"; exit 1; }
+    grep -o -E "https://console.cloud.google.com/dataflow/jobs/[^ ]+" "$LOG" | head -1
     gsutil cp -q "gs://$BUCKET/hw7/out/dataflow-results.txt" out/dataflow-results.txt
-    cat out/dataflow-results.txt
     ;;
   *) echo "usage: $0 local|dataflow"; exit 1 ;;
 esac
 end=$(date +%s)
+cat "out/$MODE-results.txt"
 echo
 echo "Wall-clock time ($MODE): $((end - start)) s" | tee "out/$MODE-time.txt"
