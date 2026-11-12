@@ -38,6 +38,23 @@ gcloud services enable dataflow.googleapis.com
 
 Results are saved to `out/<mode>-results.txt` and the time to `out/<mode>-time.txt`.
 
+The local run uses `--runner FnApiRunner --direct_num_workers 32 --direct_running_mode multi_threading`.
+Beam 2.77's default local runner (Prism) read the pages one at a time and timed out after 5 minutes.
+
+## Results (10,000 pages, same on both runners)
+
+| | Laptop (M1 Pro) | Cloud Dataflow (1→7 n1-standard-1) |
+|---|---|---|
+| Total time | 207 s | 713 s (≈4 min of that is VM start-up and shut-down) |
+
+```
+Top 5 pages by INCOMING links:  5984 (186), 1912 (166), 5789 (163), 2675 (162), 7227 (162)
+Top 5 pages by OUTGOING links:  1331, 1447, 1477, 1846, 1973 (all 248)
+Top 5 word trigrams:            ad minim veniam, adipiscing elit sed, aliqua ut enim,
+                                aliquip ex ea, amet consectetur adipiscing (all 1,246,950;
+                                71 trigrams tie - one per link in the whole set)
+```
+
 `hw7_beam.py` options: `--input` (file pattern, local or `gs://`), `--output` (output prefix),
 `--top` (how many to keep, default 5). Any other option (for example `--runner`, `--project`,
 `--region`, `--temp_location`) goes straight to Beam.
