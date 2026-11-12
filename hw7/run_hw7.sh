@@ -40,7 +40,7 @@ case "$MODE" in
       --temp_location "gs://$BUCKET/hw7/tmp" --staging_location "gs://$BUCKET/hw7/staging" \
       --job_name "hw7-$(date +%Y%m%d-%H%M%S)" > "$LOG" 2>&1 \
       || { echo "Dataflow run FAILED - last lines of $LOG:"; tail -20 "$LOG"; exit 1; }
-    grep -o -E "https://console.cloud.google.com/dataflow/jobs/[^ ]+" "$LOG" | head -1
+    echo "Job: $(gcloud dataflow jobs list --region "$REGION" --limit 1 --format='value(id,name,state)')"
     gsutil cp -q "gs://$BUCKET/hw7/out/dataflow-results.txt" out/dataflow-results.txt
     ;;
   *) echo "usage: $0 local|dataflow"; exit 1 ;;
