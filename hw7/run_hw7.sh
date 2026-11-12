@@ -25,7 +25,12 @@ start=$(date +%s)
 case "$MODE" in
   local)
     rm -f out/local-results.txt
-    $PY hw7_beam.py --input "$INPUT" --output out/local > "$LOG" 2>&1 \
+    # FnApiRunner = Beam's built-in local runner. 32 threads, because reading
+    # from GCS is mostly waiting on the network. (Beam's default local runner,
+    # Prism, read the pages one at a time and timed out after 5 minutes.)
+    $PY hw7_beam.py --input "$INPUT" --output out/local \
+      --runner FnApiRunner --direct_num_workers 32 --direct_running_mode multi_threading \
+      > "$LOG" 2>&1 \
       || { echo "Local run FAILED - last lines of $LOG:"; tail -20 "$LOG"; exit 1; }
     ;;
   dataflow)
