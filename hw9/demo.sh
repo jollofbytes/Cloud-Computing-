@@ -20,8 +20,8 @@ IP=$(kubectl get service hw9-server -o jsonpath='{.status.loadBalancer.ingress[0
 URL=http://$IP
 [ -n "$IP" ] || { echo "No server IP yet. Run: bash deploy.sh"; exit 1; }
 
-# print a command, then run it (so a screenshot shows both)
-show() { echo; echo "\$ $*"; "$@"; echo; }
+# print a command (with its quotes), then run it, so a screenshot shows both
+show() { echo; echo "\$ $1"; eval "$1"; echo; }
 
 case "${1:-}" in
   client)
@@ -35,27 +35,28 @@ case "${1:-}" in
     ;;
   curl)
     F=$WEB_DIR/1.html
-    show curl -s -o /dev/null -w "HTTP %{http_code}  (%{size_download} bytes)\n" $URL/$F
-    show curl -si $URL/$WEB_DIR/no-such-file.html
+    show "curl -s -o /dev/null -w 'HTTP %{http_code}  (%{size_download} bytes)\\n' $URL/$F"
+    show "curl -si $URL/$WEB_DIR/no-such-file.html"
     for m in PUT DELETE CONNECT OPTIONS TRACE PATCH; do
-      show curl -si -X $m --max-time 10 $URL/$F
+      show "curl -si -X $m --max-time 10 $URL/$F"
     done
-    show curl -sI $URL/$F      # HEAD (curl -I; a HEAD reply has no body)
-    show curl -si -H "X-country: Iran" $URL/$F
+    show "curl -sI $URL/$F"      # HEAD (curl -I; a HEAD reply has no body)
+    show "curl -si -H 'X-country: Iran' $URL/$F"
     ;;
   logs)
-    gcloud logging read "logName=\"projects/$PROJECT_ID/logs/hw9-file-server\"" \
+    gcloud logging read "logName=\"projects/$PROJECT_ID/logs/hw9-file-server\" AND jsonPayload.status:*" \
       --freshness=1h --limit=${LIMIT:-30} \
       --format="table(timestamp.date('%H:%M:%S'),severity,jsonPayload.status,jsonPayload.message,jsonPayload.pod)"
     ;;
   forbidden)
     gcloud compute instances get-serial-port-output hw9-forbidden --zone=$ZONE 2>/dev/null \
-      | grep -aE "Listening on|FORBIDDEN" | sed 's/^.*python3\[[0-9]*\]: //' | tail -${LIMIT:-30}
+      | grep -aE "Listening on projects/|FORBIDDEN" | sed 's/^.*python3\[[0-9]*\]: //' | uniq | tail -${LIMIT:-30}
     ;;
   k8s)
-    show kubectl get nodes -o wide
-    show kubectl get deployment,pods,service -o wide
-    show kubectl get serviceaccount hw9-ksa -o jsonpath='{.metadata.annotations}'
+    show "kubectl get nodes -o wide"
+    show "kubectl get deployment,pods,service -o wide"
+    show "kubectl get deployment hw9-server -o jsonpath='{.spec.template.spec.serviceAccountName}{\"\\n\"}'"
+    show "kubectl get serviceaccount hw9-ksa -o jsonpath='{.metadata.annotations.iam\\.gke\\.io/gcp-service-account}{\"\\n\"}'"
     ;;
   browser)
     cat <<EOF
