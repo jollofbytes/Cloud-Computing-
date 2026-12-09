@@ -60,9 +60,9 @@ variable "db_tier" {
 }
 
 variable "health_check_interval_sec" {
-  description = "Load balancer health check: seconds between probes"
+  description = "Load balancer health check: seconds between probes (also the probe timeout)"
   type        = number
-  default     = 5
+  default     = 2
 }
 
 variable "unhealthy_threshold" {

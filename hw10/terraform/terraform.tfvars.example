@@ -14,7 +14,7 @@ hw2_bucket = "your-hw2-bucket"            # must already exist
 web_dir    = "CS528-HW_2-output-x2Yenv"   # folder of pages inside it
 
 db_tier                   = "db-f1-micro"
-health_check_interval_sec = 5
+health_check_interval_sec = 2
 unhealthy_threshold       = 2
 
 # Lock SSH down to your own address if you like, e.g. ["203.0.113.7/32"]
