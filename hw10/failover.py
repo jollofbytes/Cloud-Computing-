@@ -110,23 +110,32 @@ def main():
     for r in failed:
         print(f"  {r[0] - t_stop:+6.1f}s  {r[3] or r[1]}")
 
-    # last request (after the stop) that failed or still reached the stopped VM
-    bad_after = [r for r in after if not ok(r) or (r[2] or "").startswith(stopped_name)]
-    survivors = {r[2] for r in after if ok(r) and not (r[2] or "").startswith(stopped_name)}
-    print()
-    if bad_after:
-        last_bad = bad_after[-1][0]
-        settled = [r for r in after if r[0] > last_bad]
-        print(f"Last request that failed or hit {stopped_name}: {last_bad - t_stop:+.1f} s after the stop command")
-        print(f"FAILOVER TIME: {last_bad - t_stop:.1f} s (target: under 60 s) -> "
-              f"{'MET' if last_bad - t_stop < 60 else 'NOT MET'}")
-        print(f"After that: {len(settled)} requests, all 200, all from {', '.join(sorted(survivors))}")
-    else:
-        print("FAILOVER TIME: 0 s - no request failed or reached the stopped VM after the stop command")
+    hit_stopped = lambda r: ok(r) and (r[2] or "").startswith(stopped_name)
+    failed_after = [r for r in after if not ok(r)]
+    served_stopped = [r for r in after if hit_stopped(r)]
+    survivors = {r[2] for r in after if ok(r) and not hit_stopped(r)}
+    last_bad = max([r[0] for r in failed_after + served_stopped], default=t_stop)
+    settled = [r for r in after if r[0] > last_bad]
+
+    print("\nSUMMARY (all times are seconds after the stop command)")
+    if served_stopped:
+        print(f"  {stopped_name} kept answering (200) until   {served_stopped[-1][0] - t_stop:6.1f} s  "
+              f"(the guest OS shuts down gracefully first)")
     if "stop_done" in events:
-        print(f"(gcloud reported {stopped_name} stopped {events['stop_done'] - t_stop:.1f} s after the stop command)")
-    print(f"Errors/timeouts after the stop: "
-          f"{dict(collections.Counter(r[3] or str(r[1]) for r in after if not ok(r))) or 'none'}")
+        print(f"  gcloud reported {stopped_name} stopped at  {events['stop_done'] - t_stop:6.1f} s")
+    if failed_after:
+        outage = failed_after[-1][0] - failed_after[0][0]
+        print(f"  first failed request                     {failed_after[0][0] - t_stop:6.1f} s")
+        print(f"  last failed request                      {failed_after[-1][0] - t_stop:6.1f} s")
+        print(f"  OUTAGE (first to last failure):          {outage:6.1f} s  -> "
+              f"{'under' if outage < 60 else 'OVER'} the 60 s target")
+    else:
+        print("  OUTAGE: none - no request failed")
+    print(f"  all traffic on the survivor from         {last_bad - t_stop:6.1f} s  -> "
+          f"{'under' if last_bad - t_stop < 60 else 'over'} 60 s from the stop command")
+    print(f"  after that: {len(settled)} requests, all 200, all from {', '.join(sorted(survivors))}")
+    print(f"  errors/timeouts after the stop: {len(failed_after)} of {len(after)} requests "
+          f"{dict(collections.Counter(r[3] or str(r[1]) for r in failed_after)) or ''}")
 
 
 if __name__ == "__main__":
