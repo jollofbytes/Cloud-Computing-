@@ -56,7 +56,7 @@ column, so you can see which web server answered.
 | Pub/Sub | topic `hw10-forbidden-requests`, subscription `hw10-forbidden-requests-sub` |
 | Cloud SQL | temporary MySQL 8.0 instance `hw10-db-<random>` (db-f1-micro), database `hw10`, user `hw10-user` with a random password |
 | Compute | `hw10-web-a` (us-central1-a), `hw10-web-b` (us-central1-b), `hw10-listener` (us-central1-c); boot disks auto-delete with the VM |
-| Load balancer | reserved IP `hw10-lb-ip`, 2 zonal instance groups, regional HTTP health check on `/healthz` (every 5 s, 2 fails = unhealthy), backend service, forwarding rule TCP 80 |
+| Load balancer | reserved IP `hw10-lb-ip`, 2 zonal instance groups, regional HTTP health check on `/healthz` (every 2 s, 2 fails = unhealthy), backend service, forwarding rule TCP 80 |
 | Firewall | `hw10-allow-http` (80), `hw10-allow-health-checks` (Google probe ranges), `hw10-allow-ssh` (22, used by `test.sh`) |
 
 ### Design choices
@@ -64,8 +64,12 @@ column, so you can see which web server answered.
 * **Load balancer:** a regional *passthrough* Network Load Balancer, so packets reach the VMs
   unchanged: every HTTP method (including TRACE/CONNECT) gets the app's own 501, and the app
   sees the real client IP. New TCP connections are spread over both healthy VMs.
-* **Failover:** health check every 5 s, unhealthy after 2 failures, so a stopped VM is taken
-  out of rotation in about 10–15 s — well under HW8's one-minute target.
+* **Failover:** health check every 2 s, unhealthy after 2 failures. When a VM is stopped, the
+  server gets SIGTERM and *drains*: `/healthz` answers 503 but real requests are still served
+  for 30 s, then it exits. The load balancer needed about 30 s to stop sending new connections
+  to the VM, so the drain covers that gap. Measured: **0 failed requests out of 208**; all
+  traffic was on the surviving VM 59.9 s after the stop command (the VM's OS took 32 s to
+  send SIGTERM). Without the drain, the first run had 14 timeouts over a 34 s outage.
 * **Tables:** created by the web servers at start-up with `CREATE TABLE IF NOT EXISTS`
   (never `DROP`/`TRUNCATE`, so existing data stays). Each server first takes the MySQL
   named lock `GET_LOCK('hw10_schema')`, so the two servers starting together cannot collide.
@@ -104,7 +108,7 @@ bash test.sh logs           #    WARNING / ERROR / CRITICAL entries in Cloud Log
 bash test.sh listener       #    the Pub/Sub listener's output
 bash test.sh tables         # 4. both database tables
 bash failover.sh            # 5. both backends answer, stop hw10-web-b, report failover time + errors
-bash failover.sh start      #    (optional) start it again
+bash failover.sh start      #    (optional) start it again and wait until both are HEALTHY
 bash cleanup.sh             # 6. terraform destroy, then check nothing named hw10 is left
 ```
 
