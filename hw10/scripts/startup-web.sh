@@ -61,6 +61,8 @@ StandardOutput=journal+console
 StandardError=journal+console
 Restart=always
 RestartSec=2
+# server.py drains for 30 s after SIGTERM before exiting
+TimeoutStopSec=45
 
 [Install]
 WantedBy=multi-user.target
