@@ -24,7 +24,8 @@ show() { echo; echo "\$ $1"; eval "$1"; }
 
 backend_health() {
   gcloud compute backend-services get-health hw10-web-backend --region="$REGION" \
-    --format="table[box](status.healthStatus[].instance.basename():label=VM,status.healthStatus[].healthState:label=HEALTH)" 2>/dev/null
+    --flatten=status.healthStatus \
+    --format="table[box](status.healthStatus.instance.basename():label=VM,status.healthStatus.instance.scope(zones).segment(0):label=ZONE,status.healthStatus.healthState:label=HEALTH)" 2>/dev/null
 }
 healthy_count() {
   gcloud compute backend-services get-health hw10-web-backend --region="$REGION" \
