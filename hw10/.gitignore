@@ -1,0 +1,10 @@
+# Terraform state holds the DB password: never commit it
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+terraform.tfvars
+# saved command output for the report
+results/
+__pycache__/
