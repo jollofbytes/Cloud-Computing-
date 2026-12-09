@@ -16,6 +16,8 @@ New in HW10:
   * At start-up the server creates any missing tables (CREATE TABLE IF NOT EXISTS),
     never drops anything, and holds a MySQL named lock while doing it, so the two web
     servers starting at the same moment cannot trip over each other.
+  * On SIGTERM (VM stop) the server drains: /healthz answers 503 but real requests are
+    still served for DRAIN_SECONDS, so the load balancer moves traffic away first.
 """
 import datetime
 import json
@@ -23,7 +25,6 @@ import logging
 import os
 import signal
 import socket
-import sys
 import threading
 import time
 import urllib.request
@@ -51,6 +52,10 @@ FORBIDDEN_COUNTRIES = {
     "libya", "sudan", "zimbabwe", "syria",
 }
 HEALTH_PATH = "/healthz"
+# On SIGTERM keep serving this long while /healthz says 503 ("lame duck"), so the
+# load balancer takes this VM out of rotation before it stops answering.
+DRAIN_SECONDS = int(os.environ.get("DRAIN_SECONDS", "30"))
+draining = threading.Event()
 
 
 def _zone():
@@ -64,7 +69,7 @@ def _zone():
         return ""
 
 
-HOSTNAME = socket.gethostname()
+HOSTNAME = socket.gethostname().split(".")[0]  # "hw10-web-a", not the full internal DNS name
 ZONE = _zone()
 BACKEND = f"{HOSTNAME} ({ZONE})" if ZONE else HOSTNAME
 
@@ -275,6 +280,8 @@ class FileServer(BaseHTTPRequestHandler):
     def handle_request(self):
         # Load balancer health probe: answer at once, no DB row, no log entry.
         if self.command == "GET" and urlparse(self.path).path == HEALTH_PATH:
+            if draining.is_set():  # shutting down: ask the LB to stop sending new traffic
+                return self.send_reply(503, "draining")
             return self.send_reply(200, "ok")
 
         info = self.extract_request_info()
@@ -316,7 +323,18 @@ if __name__ == "__main__":
     threading.Thread(target=init_schema, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), FileServer)
     server.daemon_threads = True
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # systemd stop -> clean exit
+
+    def start_draining(*_):
+        """SIGTERM (VM stop / systemctl stop): fail the health check first, keep serving
+        real requests for DRAIN_SECONDS so the load balancer can move traffic away, then exit."""
+        if draining.is_set():
+            return
+        draining.set()
+        print(f"{BACKEND}: SIGTERM - draining: /healthz now 503, exiting in {DRAIN_SECONDS} s",
+              flush=True)
+        threading.Timer(DRAIN_SECONDS, server.shutdown).start()
+
+    signal.signal(signal.SIGTERM, start_draining)
     try:
         server.serve_forever()
     finally:
