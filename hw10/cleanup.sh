@@ -13,6 +13,14 @@ if [ "${1:-}" != "check" ]; then
   tf destroy -input=false ${AUTO:+-auto-approve} 2>&1 | tee "$RESULTS/cleanup_destroy.txt"
 fi
 
+# The checks below hide gcloud's error text to keep the lists short, so an expired
+# login would look like "nothing left". Make sure gcloud can answer first.
+if ! gcloud compute instances list --limit=1 --format="value(name)" >/dev/null 2>&1; then
+  echo "gcloud cannot reach the project (login expired?). Run: gcloud auth login"
+  echo "then: bash cleanup.sh check"
+  exit 1
+fi
+
 {
   step "Terraform state (should be empty)"
   n=$(terraform -chdir="$TF_DIR" state list 2>/dev/null | wc -l | tr -d ' ')
